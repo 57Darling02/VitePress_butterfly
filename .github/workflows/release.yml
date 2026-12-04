@@ -1,4 +1,9 @@
-name: Release Template
+name: Release
+
+# A tag ships two things together:
+#   - the vault template, as a zip users can open in Obsidian
+#   - the plugin runtime, which the plugin's own updater downloads
+# The tag must match plugin/manifest.json, so a release is never ambiguous.
 
 on:
   push:
@@ -14,8 +19,34 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      # The template holds content only: no plugin code and no .obsidian
-      # directory, so the archive is exactly what a vault should contain.
+      - name: Install pnpm
+        uses: pnpm/action-setup@v3
+        with:
+          version: 9.15.0
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: plugin/pnpm-lock.yaml
+
+      - name: Verify tag matches plugin version
+        run: |
+          TAG="${GITHUB_REF_NAME#v}"
+          VERSION="$(node -p "require('./plugin/manifest.json').version")"
+          if [ "$TAG" != "$VERSION" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match plugin version $VERSION"
+            exit 1
+          fi
+          echo "::notice::Tag is v$VERSION, release OK."
+
+      - name: Build plugin
+        run: |
+          pnpm --dir plugin install --frozen-lockfile
+          pnpm --dir plugin build
+
+      # The template is content only: no plugin code, no .obsidian directory.
       - name: Package vault template
         run: |
           cd template
@@ -28,5 +59,8 @@ jobs:
         run: >
           gh release create "$GITHUB_REF_NAME"
           vitepress-butterfly-wiki.zip
+          plugin/main.js
+          plugin/manifest.json
+          plugin/styles.css
           --generate-notes
           --title "$GITHUB_REF_NAME"

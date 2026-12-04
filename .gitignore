@@ -11,3 +11,8 @@ docs
 .env.local
 posts/*
 !posts/.gitkeep
+
+# Plugin build artifacts and dependencies
+plugin/node_modules
+plugin/main.js
+plugin/main.js.map
