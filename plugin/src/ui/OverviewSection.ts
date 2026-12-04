@@ -706,7 +706,34 @@ export class OverviewSection {
 			}
 		}
 
+		menu.addSeparator();
+		menu.addItem((item) => {
+			item.setTitle("更新插件").setIcon("download").onClick(() => this.runPluginUpdate());
+		});
 		menu.showAtMouseEvent(event);
+	}
+
+	/**
+	 * Updates only the plugin runtime. The theme version is a separate action:
+	 * it rewrites the blog shell's pinned ref and never touches this plugin.
+	 */
+	private runPluginUpdate(): void {
+		void (async () => {
+			const notice = new Notice("正在检查更新…", 0);
+			try {
+				const result = await this.deps.controller.updatePlugin();
+				notice.hide();
+				new Notice(
+					result.updated
+						? `已更新到 ${result.latestVersion}，重启 Obsidian 后生效`
+						: `已是最新版本 ${result.currentVersion}`,
+					result.updated ? 10_000 : 4_000,
+				);
+			} catch (error) {
+				notice.hide();
+				new Notice(`更新失败：${errorMessage(error)}`, 8_000);
+			}
+		})();
 	}
 
 	private appendRetry(el: HTMLElement): void {

@@ -10,6 +10,7 @@ import { ensureGitEngine, type GitEngineResult } from "./git-engine";
 import { ensureLocalRepository } from "./local-repo";
 import { ensureTemplateFiles } from "./template";
 import { fetchTemplateFiles, type TemplateFetchResult } from "./template-fetch";
+import { updatePluginRuntime, type PluginUpdateResult } from "./plugin-update";
 import { ensureVaultConfig, type VaultConfigResult } from "./vault-config";
 import { VaultStateProbe, type VaultState } from "./vault-state";
 
@@ -18,6 +19,8 @@ export interface ConsoleDeps {
 	getSettings(): PluginSettings;
 	saveSettings(changes: Partial<PluginSettings>): Promise<void>;
 	pluginVersion: string;
+	/** This plugin's manifest id, used to locate its own directory. */
+	readonly pluginId: string;
 	/** Injected by tests; production always talks to the real GitHub API. */
 	readonly createClient?: (pat: string) => GitHubClient;
 }
@@ -157,6 +160,18 @@ export class ConsoleController {
 			void this.monitor.refresh();
 		}
 		return result;
+	}
+
+	/** Replaces the plugin runtime with the newest release. */
+	async updatePlugin(): Promise<PluginUpdateResult> {
+		const pat = this.deps.getSettings().pat.trim();
+		if (!pat) throw new Error("请先连接 GitHub。");
+		return updatePluginRuntime(
+			this.deps.app,
+			this.createClient(pat),
+			this.deps.pluginId,
+			this.deps.pluginVersion,
+		);
 	}
 
 	async triggerDeploy(message: string): Promise<void> {

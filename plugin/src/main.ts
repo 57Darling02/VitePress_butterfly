@@ -23,6 +23,7 @@ export default class VitePressButterflyPlugin extends Plugin {
 			getSettings: () => this.settings,
 			saveSettings: (changes) => this.updateSettings(changes),
 			pluginVersion: this.manifest.version,
+			pluginId: this.manifest.id,
 		});
 
 		this.registerView(
