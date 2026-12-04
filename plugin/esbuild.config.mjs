@@ -12,6 +12,9 @@ const context = await esbuild.context({
     js: '/* Obsidian plugin: VitePress Butterfly */',
   },
   bundle: true,
+  // Keep non-ASCII text readable: the default escapes every CJK character to
+  // \uXXXX, which bloats the bundle and makes it impossible to grep.
+  charset: 'utf8',
   define: {
     __VPB_BUILD__: JSON.stringify(buildStamp),
   },

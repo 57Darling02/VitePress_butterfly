@@ -1,6 +1,6 @@
 {
   "name": "obsidian-vitepress-butterfly",
-  "version": "1.0.8",
+  "version": "1.0.9",
   "description": "Turn any Obsidian vault into a VitePress Butterfly blog with one PAT.",
   "private": true,
   "main": "main.js",

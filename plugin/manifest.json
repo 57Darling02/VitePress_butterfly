@@ -1,7 +1,7 @@
 {
   "id": "vitepress-butterfly",
   "name": "VitePress Butterfly",
-  "version": "1.0.8",
+  "version": "1.0.9",
   "minAppVersion": "1.5.0",
   "description": "Turn any Obsidian vault into a VitePress Butterfly blog: one PAT, one private repository, automatic deployment.",
   "author": "57Darling02",
