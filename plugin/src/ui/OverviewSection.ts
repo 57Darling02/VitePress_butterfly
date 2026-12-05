@@ -4,8 +4,7 @@ import type { PluginSettings } from "../settings";
 import type { ConsoleController } from "../services/console";
 import type { DeploymentSnapshot } from "../services/deployment";
 import type { VaultState } from "../services/vault-state";
-import { ObsidianGitVaultGit } from "../services/vault-git";
-import { authenticatedGitHubUrl, errorMessage } from "../utils/repo";
+import { errorMessage } from "../utils/repo";
 import { confirmAction, confirmBlog, confirmCloud, confirmLocal } from "./ConfirmActionModal";
 import { ConnectRepositoriesModal } from "./ConnectRepositoriesModal";
 import { NewArticleModal, type NewArticleInput } from "./NewArticleModal";
@@ -67,7 +66,6 @@ export class OverviewSection {
 	private blogEl?: HTMLElement;
 	private connectionEl?: HTMLElement;
 	private sectionsEl?: HTMLElement;
-	private gitStatusEl?: HTMLElement;
 
 	constructor(private readonly deps: OverviewSectionDeps) {}
 
@@ -132,7 +130,6 @@ export class OverviewSection {
 		await this.reloadState();
 		this.renderPanels();
 		this.syncSections();
-		void this.refreshGitStatus();
 	}
 
 	/**
@@ -653,6 +650,9 @@ export class OverviewSection {
 		});
 
 		const actions = head.createDiv({ cls: "vpb-card-actions" });
+		this.iconButton(actions, "刷新状态", "refresh-cw", () => {
+			void this.refreshState();
+		});
 		this.iconButton(actions, "更多操作", "more-horizontal", (event) => {
 			this.openStatusMenu(event);
 		});
@@ -696,6 +696,11 @@ export class OverviewSection {
 			item.setTitle("配置博客仓库名称").setIcon("pencil").onClick(() => this.deps.openRepoName("blog"));
 		});
 
+		menu.addSeparator();
+		menu.addItem((item) => {
+			item.setTitle("打开 Git 面板").setIcon("git-branch").onClick(() => this.openGitPane());
+		});
+
 		// Once the shell carries a workflow its card collapses into the status
 		// card, so this is the only place left to re-pin it to a newer theme.
 		if (this.state?.blog?.hasWorkflow) {
@@ -734,6 +739,23 @@ export class OverviewSection {
 			item.setTitle("更新插件").setIcon("download").onClick(() => this.runPluginUpdate());
 		});
 		menu.showAtMouseEvent(event);
+	}
+
+	/**
+	 * Hands version control to Obsidian Git.
+	 *
+	 * The plugin deliberately keeps no Git UI of its own: commit, push, pull,
+	 * conflicts and history all live in the plugin that owns them, and its
+	 * commands are one call away.
+	 */
+	private openGitPane(): void {
+		// `app.commands` exists at runtime but is not part of the public typings.
+		const commands = (this.deps.app as App & {
+			commands?: { executeCommandById(id: string): boolean };
+		}).commands;
+		if (!commands?.executeCommandById("obsidian-git:open-git-view")) {
+			new Notice("未找到 Git 面板，请先在第三方插件中启用 Obsidian Git。", 8_000);
+		}
 	}
 
 	/**
@@ -841,7 +863,6 @@ export class OverviewSection {
 
 		this.renderPanels();
 		this.syncSections();
-		void this.refreshGitStatus();
 	}
 
 	private renderBusy(): void {
@@ -878,12 +899,10 @@ export class OverviewSection {
 		}
 
 		el.empty();
-		this.gitStatusEl = undefined;
 		this.mountedKey = key;
 		if (key !== "ready") return;
 
 		this.renderWriting(el);
-		this.renderGitSync(el);
 		this.renderContentOverview(el);
 	}
 
@@ -894,43 +913,6 @@ export class OverviewSection {
 		this.button(row, "配置博客", () => this.openSiteConfig());
 		this.button(row, "新建文章", () => {
 			new NewArticleModal(this.deps.app, (input) => this.deps.createArticle(input)).open();
-		});
-	}
-
-	private renderGitSync(container: HTMLElement): void {
-		const section = container.createDiv({ cls: "vpb-section" });
-		const header = section.createDiv({ cls: "vpb-card-header" });
-		header.createEl("h3", { text: "Git 同步" });
-		const actions = header.createDiv({ cls: "vpb-card-actions" });
-		this.iconButton(actions, "刷新 Git 状态", "refresh-cw", () => {
-			void this.refreshGitStatus();
-		});
-
-		this.gitStatusEl = section.createDiv({ cls: "vpb-git-status" });
-		this.gitStatusEl.setText("正在读取 Git 状态…");
-
-		const row = section.createDiv({ cls: "vpb-button-row" });
-		this.button(row, "拉取", async () => {
-			const git = await this.git();
-			await git.pull();
-			await this.deps.saveSettings({ lastGitSyncAt: Date.now() });
-			await this.refreshState();
-		});
-		this.button(row, "提交并推送", async () => {
-			const git = await this.git();
-			const status = await git.status();
-			if (status.all.length === 0) {
-				throw new Error("没有需要提交的内容。");
-			}
-			const message = await new CommitMessageModal(this.deps.app).waitForMessage();
-			if (message === null) return;
-
-			await git.commitAll(message);
-			await git.pushCurrent();
-			await this.deps.saveSettings({ lastGitSyncAt: Date.now() });
-			await this.deps.controller.getDeployment().recordTrigger(`提交：${message}`);
-			await this.deps.controller.refreshDeployment();
-			await this.refreshState();
 		});
 	}
 
@@ -979,78 +961,6 @@ export class OverviewSection {
 	// ------------------------------------------------------------------
 	// Git
 	// ------------------------------------------------------------------
-
-	async refreshGitStatus(): Promise<void> {
-		const el = this.gitStatusEl;
-		if (!el) return;
-
-		const engine = ObsidianGitVaultGit.fromApp(this.deps.app);
-		if (!engine) {
-			el.setText("Git 引擎未就绪：请启用 obsidian-git 插件。");
-			return;
-		}
-
-		try {
-			await engine.ensureReady();
-			const [status, branch, unpushed] = await Promise.all([
-				engine.status(),
-				engine.branchInfo(),
-				engine.getUnpushedCommits().catch(() => 0),
-			]);
-			el.empty();
-
-			const banner = el.createDiv({ cls: "vpb-git-banner" });
-			banner.createSpan({ cls: "vpb-status-dot" });
-			if (status.conflicted.length > 0) {
-				banner.addClass("is-conflict");
-				banner.createSpan({ text: `存在 ${status.conflicted.length} 项冲突，请先解决再提交` });
-			} else if (status.changed.length > 0) {
-				banner.addClass("is-changes");
-				banner.createSpan({ text: `有 ${status.changed.length} 项改动待提交` });
-			} else if (unpushed > 0) {
-				banner.addClass("is-unpushed");
-				banner.createSpan({ text: `有 ${unpushed} 个提交待推送` });
-			} else {
-				banner.addClass("is-clean");
-				banner.createSpan({ text: "已同步，工作区干净" });
-			}
-
-			const syncAt = this.deps.getSettings().lastGitSyncAt;
-			const syncText = syncAt
-				? ` · 上次同步 ${new Date(syncAt).toLocaleString("zh-CN", {
-					month: "2-digit",
-					day: "2-digit",
-					hour: "2-digit",
-					minute: "2-digit",
-				})}`
-				: "";
-			el.createEl("div", {
-				text: `分支：${branch.current || "未知"}${syncText}`,
-				cls: "vpb-muted",
-			});
-		} catch (error) {
-			el.setText(`Git 状态读取失败：${errorMessage(error)}`);
-		}
-	}
-
-	private async git(): Promise<ObsidianGitVaultGit> {
-		const engine = ObsidianGitVaultGit.fromApp(this.deps.app);
-		if (!engine) {
-			throw new Error("未检测到 obsidian-git，请先在第三方插件中启用 Git 插件。");
-		}
-		const settings = this.deps.getSettings();
-		const pat = settings.pat.trim();
-		const cloudRepo = settings.cloudRepo.trim();
-		const login = this.state?.login ?? "";
-		if (!pat || !login || !cloudRepo) {
-			throw new Error("请先完成 GitHub 连接与云端仓库配置。");
-		}
-
-		engine.setCredentials(login, pat);
-		await engine.ensureReady();
-		await engine.setRemote("origin", authenticatedGitHubUrl({ owner: login, name: cloudRepo }, pat));
-		return engine;
-	}
 
 	// ------------------------------------------------------------------
 	// Menu
@@ -1236,46 +1146,6 @@ function labelForFile(path: string): string {
 }
 
 /** Asks for a commit message; resolves null when the user cancels. */
-class CommitMessageModal extends Modal {
-	private resolve?: (value: string | null) => void;
-
-	waitForMessage(): Promise<string | null> {
-		this.open();
-		return new Promise((resolve) => {
-			this.resolve = resolve;
-		});
-	}
-
-	onOpen(): void {
-		this.contentEl.createEl("h3", { text: "提交并发布" });
-		const input = this.contentEl.createEl("input", {
-			cls: "vpb-text-input",
-			attr: { type: "text", placeholder: "提交说明" },
-		});
-		input.value = `更新笔记 ${new Date().toLocaleString("zh-CN")}`;
-
-		const footer = this.contentEl.createDiv({ cls: "modal-button-container" });
-		footer.createEl("button", { text: "取消", type: "button" }).addEventListener("click", () => {
-			this.finish(null);
-		});
-		footer.createEl("button", { text: "提交并推送", cls: "mod-cta" }).addEventListener("click", () => {
-			this.finish(input.value.trim() || "更新笔记");
-		});
-		window.setTimeout(() => input.select(), 50);
-	}
-
-	onClose(): void {
-		this.finish(null);
-	}
-
-	private finish(value: string | null): void {
-		const resolve = this.resolve;
-		this.resolve = undefined;
-		this.close();
-		resolve?.(value);
-	}
-}
-
 function delay(ms: number): Promise<void> {
 	return new Promise((resolve) => window.setTimeout(resolve, ms));
 }

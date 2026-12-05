@@ -45,11 +45,22 @@ jobs:
           pnpm --dir plugin install --frozen-lockfile
           pnpm --dir plugin build
 
+      # Manual install convenience: the archive unpacks straight into
+      # .obsidian/plugins/, so a user never has to create the folder by hand.
+      # It contains only the runtime files -- data.json is never packaged.
+      - name: Package plugin for manual install
+        run: |
+          mkdir -p dist/vitepress-butterfly
+          cp plugin/main.js plugin/manifest.json plugin/styles.css dist/vitepress-butterfly/
+          cd dist
+          zip -r "../vitepress-butterfly-${GITHUB_REF_NAME}.zip" vitepress-butterfly
+
       - name: Create release
         env:
           GH_TOKEN: ${{ github.token }}
         run: >
           gh release create "$GITHUB_REF_NAME"
+          "vitepress-butterfly-${GITHUB_REF_NAME}.zip"
           plugin/main.js
           plugin/manifest.json
           plugin/styles.css

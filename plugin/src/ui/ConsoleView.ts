@@ -127,8 +127,6 @@ export class ConsoleView extends ItemView {
 	}
 
 	private async poll(): Promise<void> {
-		// Local Git status is cheap; it shares the deployment timer.
-		void this.section?.refreshGitStatus();
 		const before = this.deps.controller.getDeployment().getSnapshot().phase;
 		const after = await this.deps.controller.refreshDeployment();
 		if (after.phase !== before) {
