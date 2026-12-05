@@ -1,32 +1,75 @@
-# VitePress-Butterfly Theme
+# VitePress-Butterfly
 
-基于 VitePress + Element Plus 的卡片风博客主题，采用双仓库模型：
+基于 VitePress + Element Plus 的卡片风博客主题，配套一个 Obsidian 插件，让写博客只需要一个 Vault 和一个 PAT。
 
-- **博客仓库（本仓库）**：只负责主题、构建与部署。
-- **知识库仓库**：只负责 `site_config.yml`、Markdown 和 `public/` 静态资源。
+## 仓库结构
 
-线上 CI 需要博客仓库配置 `WIKI_URL`、`PAT` 两个 secrets；知识库 Push 后通过 `repository_dispatch` 触发博客重建。
+| 路径 | 内容 |
+|---|---|
+| `.vitepress/` | 主题源码：样式、组件、数据加载 |
+| `plugin/` | Obsidian 插件源码，控制台的全部逻辑 |
+| `template/` | 新 Vault 的初始内容：站点配置、示例文章、静态资源 |
 
-## 推荐：用 Obsidian 快速部署
+## 安装插件
 
-普通用户不需要安装 Node.js 或 pnpm，直接使用知识库模板：
+从 [Releases](https://github.com/57Darling02/VitePress_butterfly/releases/latest) 下载 `vitepress-butterfly-vX.Y.Z.zip`，解压到：
 
-1. 下载或克隆 [vitepress-butterfly-wiki](https://github.com/57Darling02/vitepress-butterfly-wiki)，用 Obsidian 作为 Vault 打开。
-2. 在 Obsidian 中关闭受限模式，启用内置的 `obsidian-git` 和 `VitePress Butterfly` 插件。
-3. 创建一个 **Tokens (classic)** PAT，勾选 `repo` 和 `workflow`。
-4. 点击左侧 Ribbon 的火箭图标打开控制台，进入「仓库设置」：
-   - 输入 PAT 并检测连通性；
-   - 检测/创建文章仓库；
-   - 检测/创建博客仓库。
-5. 插件会自动完成：创建仓库、写入 `WIKI_URL/PAT` 等 secrets、配置 GitHub Pages、触发首次部署。之后切换到「控制台」标签即可日常写作与发布。
+```text
+<Vault>/.obsidian/plugins/
+```
 
-后续在知识库中写文章，打开控制台点击“提交并推送”即可自动上线；Git 引擎由 obsidian-git 提供。
+确认目录形如 `.obsidian/plugins/vitepress-butterfly/main.js`，然后：
 
-完整流程、重试策略和常见问题见 [知识库 README](https://github.com/57Darling02/vitepress-butterfly-wiki)。
+```text
+设置 → 第三方插件 → 关闭受限模式 → 启用 VitePress Butterfly
+Ctrl+P → 打开博客控制台
+```
+
+## 从零建站
+
+控制台按顺序引导，每一步都会先检测再让你确认：
+
+```text
+① 连接 GitHub          填 classic PAT（勾选 repo + workflow）
+② 安装 Git 引擎        内置 Obsidian Git，自动安装并启用
+③ 初始化博客环境        拉取模板、对齐链接设置、初始化 Git 仓库
+④ 初始化云端仓库        创建私密仓库并上传当前 Vault
+⑤ 初始化博客仓库        创建公开壳仓库，写入部署工作流
+⑥ 建立连接             写入互相指向的变量，启用 Actions 与 Pages，触发构建
+```
+
+完成后状态卡片只剩一行行已就绪的事实，日常写作 → 「打开 Git 面板」提交推送即可自动上线。
+
+### 双仓库模型
+
+```text
+云端仓库（私密）＝ Markdown、图片、site_config.yml，日常只维护这里
+博客仓库（公开）＝ 一个 deploy.yml，钉定主题版本，负责构建与 GitHub Pages
+```
+
+两个仓库通过 Actions secrets 互相指向：
+
+| 仓库 | secrets |
+|---|---|
+| 云端仓库 | `BLOG_REPO`、`PAT` |
+| 博客仓库 | `WIKI_URL`、`PAT`（可选 `VERCEL_*`） |
+
+内容推送后，`trigger.yml` 通知博客仓库重建；构建时拉取云端仓库的最新内容。
+
+## 更新
+
+控制台的状态卡片菜单里有两个独立动作：
+
+```text
+更新插件        只替换插件运行时，不影响站点
+更新博客主题     只改写博客壳的 deploy.yml，钉定到最新主题版本
+```
+
+两者互不干扰。Vault 内容模板只在初始化时使用，之后不再自动更新。
 
 ## 内容约定
 
-站点配置只读取知识库根目录的 `site_config.yml`；本仓库的 `site_config.example.yml` 只是参考模板。静态资源放在知识库 `public/`，例如 `public/avatar.png` 对应 `/avatar.png`。
+站点配置读取 Vault 根目录的 `site_config.yml`；本仓库的 `site_config.example.yml` 只是参考。
 
 ### 文章
 
@@ -42,13 +85,11 @@ layout: doc
 # Hello World
 ```
 
-- `layout: doc` 进入首页文章流、标签与目录筛选。
-- `cover` 支持文章相对路径、`public/` 根路径和 `https://` 外链。
-- 不带 `layout: doc` 的文件不会进入文章流。
+- `layout: doc`：进入首页文章流、标签与目录筛选
+- `layout: page`：独立页面，不显示日期、目录与评论
+- `cover` 支持文章相对路径、`public/` 根路径和 `https://` 外链
 
 ### 独立页面
-
-`layout: page` 复用主题的页面框架（信息区 + 正文卡片 + 个人资料侧栏），不显示文章日期、目录和评论。示例：
 
 ```md
 ---
@@ -63,45 +104,53 @@ import FriendLinkPage from './FriendLinkPage.vue'
 <FriendLinkPage />
 ```
 
-导航入口需要在 `site_config.yml` 的 `menuItems` 中配置。图标支持 Lucide kebab-case 名称和 `fa-*` Font Awesome 类名；品牌资源也可以使用 `iconUrl`。
+导航入口在 `site_config.yml` 的 `menuItems` 中配置；图标支持 Lucide 名称与 `fa-*` Font Awesome 类名。
 
-## 可选：Vercel 部署
+### 可选：Vercel
 
-需要在博客仓库补充 `VERCEL_TOKEN`、`VERCEL_ORG_ID`、`VERCEL_PROJECT_ID` 三个 secrets；不配置时 GitHub Pages 会正常部署。
+在控制台的「建立连接」中填写 Token、Org ID、Project ID 三项即会写入 `VERCEL_*`；留空则只部署 GitHub Pages。
 
-## 本地开发（可选）
+## 本地开发
+
+主题：
 
 ```bash
 pnpm install
-pnpm dev
-```
-
-构建与预览：
-
-```bash
+pnpm dev          # 同步 posts/ 后启动 VitePress
 pnpm docs:build
-pnpm preview
 ```
 
-需要同步私密知识库时，在博客仓库根目录创建不会提交的 `.env.local`：
+需要拉取私密内容时，在根目录创建不会提交的 `.env.local`：
 
 ```text
 WIKI_URL=https://github.com/yourname/your-private-wiki.git
 PAT=ghp_xxx
 ```
 
-之后运行 `pnpm dev` 会先同步知识库，再启动 VitePress。
-
-## 更新主题
-
-使用 Obsidian 插件创建博客仓库时，主题不会自动升级。需要更新时可参考：
+插件：
 
 ```bash
-git remote add upstream https://github.com/57Darling02/VitePress_butterfly.git
-git fetch upstream && git checkout main && git reset --hard upstream/main && git push origin main --force
+cd plugin
+pnpm install
+pnpm build        # tsc --noEmit + esbuild → main.js
+bash scripts/deploy-to-test.sh          # 构建并复制到测试 Vault
 ```
 
-> 该命令会丢弃博客仓库的本地自定义修改，使用前请确认无需保留。
+## 发版
+
+```bash
+# 1. 修改 plugin/manifest.json 与 plugin/package.json 的版本号
+# 2. 提交后打 tag，tag 必须与版本号一致
+git tag vX.Y.Z
+git push origin main --tags
+```
+
+CI 会校验 tag 与 `plugin/manifest.json` 的 `version`，然后构建并发布：
+
+```text
+vitepress-butterfly-vX.Y.Z.zip    手动安装用（解压到 .obsidian/plugins/）
+main.js  manifest.json  styles.css  插件自更新与 BRAT 用
+```
 
 ## License
 
