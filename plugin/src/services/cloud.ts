@@ -125,9 +125,19 @@ export class CloudRepository {
 		await git.init();
 		await git.setRemote("origin", authenticatedGitHubUrl(repository, pat));
 		await git.fetch("origin");
-		await git.checkoutRemote(DEFAULT_BRANCH, "origin");
-		await git.setConfig("branch.main.remote", "origin");
-		await git.setConfig("branch.main.merge", `refs/heads/${DEFAULT_BRANCH}`);
+
+		if (await git.hasCommit()) {
+			// Local history exists: merge the remote branch instead of checking
+			// it out, which would either discard commits or abort on conflicts.
+			await git.setConfig("branch.main.remote", "origin");
+			await git.setConfig("branch.main.merge", `refs/heads/${DEFAULT_BRANCH}`);
+			await git.pull();
+		} else {
+			// Empty vault: adopt the remote branch as the local one.
+			await git.checkoutRemote(DEFAULT_BRANCH, "origin");
+			await git.setConfig("branch.main.remote", "origin");
+			await git.setConfig("branch.main.merge", `refs/heads/${DEFAULT_BRANCH}`);
+		}
 
 		return {
 			repository,

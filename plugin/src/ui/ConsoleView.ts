@@ -1,4 +1,4 @@
-import { ItemView, setIcon, type App, type WorkspaceLeaf } from "obsidian";
+import { ItemView, type App, type WorkspaceLeaf } from "obsidian";
 
 import type { ConsoleController } from "../services/console";
 import type { PluginSettings } from "../settings";
@@ -73,22 +73,6 @@ export class ConsoleView extends ItemView {
 
 		const header = container.createDiv({ cls: "vpb-console-header" });
 		header.createEl("h2", { text: "VitePress Butterfly" });
-		header.createEl("p", {
-			text: `v${this.deps.pluginVersion} · ${__VPB_BUILD__}`,
-			cls: "vpb-muted vpb-console-version",
-		});
-
-		// The menu lives on the panel header so the per-repository blocks stay
-		// focused on their own operations.
-		const actions = header.createDiv({ cls: "vpb-console-actions" });
-		const more = actions.createEl("button", {
-			cls: "vpb-icon-button",
-			attr: { "aria-label": "更多操作" },
-		});
-		setIcon(more, "more-horizontal");
-		more.addEventListener("click", (event) => {
-			this.section?.openMoreMenu(event);
-		});
 
 		const content = container.createDiv({ cls: "vpb-console-content" });
 		this.section = new OverviewSection({

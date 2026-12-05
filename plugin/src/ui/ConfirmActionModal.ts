@@ -75,13 +75,14 @@ export function confirmBlog(intent: BlogIntent, repository: string): ConfirmActi
 			};
 		case "configure":
 			return {
-				title: "写入主题工作流",
-				summary: `将为 ${repository} 写入 deploy.yml，并钉定当前主题版本。`,
+				title: "更新博客主题",
+				summary: `将把 ${repository} 的部署工作流钉定到最新主题版本。`,
 				points: [
-					"重写 .github/workflows/deploy.yml",
-					"该仓库只存放这一个工作流文件，不会影响云端仓库",
+					"重写 .github/workflows/deploy.yml 的版本引用",
+					"该仓库只有这一个文件，不涉及任何内容",
+					"更新后会自动触发一次构建",
 				],
-				confirmLabel: "写入",
+				confirmLabel: "更新主题",
 			};
 	}
 }

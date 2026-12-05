@@ -45,3 +45,25 @@ export async function ensureLocalRepository(
 		await git.checkout(DEFAULT_BRANCH);
 	}
 }
+
+/**
+ * Commits whatever the vault currently contains, if anything is pending.
+ *
+ * Local preparation creates files that belong to the repository; leaving them
+ * untracked makes a later `fetch` + `checkout` abort with "untracked working
+ * tree files would be overwritten". Committing here also gives the vault a
+ * first commit that can be merged with a remote history.
+ */
+export async function commitLocalChanges(app: App, message: string): Promise<boolean> {
+	const git = ObsidianGitVaultGit.fromApp(app);
+	if (!git) {
+		throw new Error("未检测到已启用的 obsidian-git，请先在第三方插件中启用 Git 插件。");
+	}
+	await git.ensureReady();
+
+	const status = await git.status();
+	if (status.all.length === 0) return false;
+
+	await git.commitAll(message);
+	return true;
+}

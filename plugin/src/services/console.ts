@@ -7,7 +7,7 @@ import { RepositoryConnection, type ConnectionResult } from "./connection";
 import { DeploymentMonitor } from "./deployment";
 import { GitHubClient } from "./github";
 import { ensureGitEngine, type GitEngineResult } from "./git-engine";
-import { ensureLocalRepository } from "./local-repo";
+import { commitLocalChanges, ensureLocalRepository } from "./local-repo";
 import { ensureTemplateFiles } from "./template";
 import { fetchTemplateFiles, type TemplateFetchResult } from "./template-fetch";
 import { updatePluginRuntime, type PluginUpdateResult } from "./plugin-update";
@@ -56,6 +56,11 @@ export class ConsoleController {
 		});
 	}
 
+	/** Installed plugin version, shown in the status card. */
+	get version(): string {
+		return this.deps.pluginVersion;
+	}
+
 	/** Fresh probe of GitHub and local Git; never cached across calls. */
 	state(): Promise<VaultState> {
 		return this.probe.probe();
@@ -93,6 +98,9 @@ export class ConsoleController {
 			name,
 			email: `${name}@users.noreply.github.com`,
 		}));
+		// Files created above must be tracked before any remote operation:
+		// otherwise the first fetch collides with them.
+		await step("提交初始内容", () => commitLocalChanges(this.deps.app, "chore: 初始化博客环境"));
 
 		return {
 			...config,

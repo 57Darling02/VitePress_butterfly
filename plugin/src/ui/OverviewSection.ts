@@ -147,10 +147,15 @@ export class OverviewSection {
 		// instead of being re-laid out as standalone bars.
 		if (el) {
 			el.empty();
+			const card = el.createDiv({ cls: "vpb-status-card" });
+			const head = card.createDiv({ cls: "vpb-card-header" });
+			const title = head.createDiv({ cls: "vpb-status-title" });
+			title.createEl("strong", { text: "状态" });
+			title.createEl("span", {
+				text: `v${this.deps.controller.version} · ${__VPB_BUILD__}`,
+				cls: "vpb-status-version",
+			});
 			if (known) {
-				const card = el.createDiv({ cls: "vpb-status-card" });
-				const head = card.createDiv({ cls: "vpb-card-header" });
-				head.createDiv({ cls: "vpb-status-title" }).createEl("strong", { text: "状态" });
 				const list = card.createDiv({ cls: "vpb-status-list" });
 				for (const row of this.statusRows) {
 					const line = list.createDiv({ cls: "vpb-status-row" });
@@ -190,7 +195,13 @@ export class OverviewSection {
 		const connected = this.state?.pat.kind === "valid";
 		this.renderGitHub();
 
-		if (!connected) {
+		if (connected) {
+			this.renderGitEngine();
+			this.renderLocal();
+			this.renderCloud();
+			this.renderBlog();
+			this.renderConnection();
+		} else {
 			// Nothing below the connection card applies yet: no repository can
 			// be named meaningfully before GitHub access is proven.
 			this.gitEngineEl?.empty();
@@ -198,13 +209,10 @@ export class OverviewSection {
 			this.cloudEl?.empty();
 			this.blogEl?.empty();
 			this.connectionEl?.empty();
-			return;
 		}
-		this.renderGitEngine();
-		this.renderLocal();
-		this.renderCloud();
-		this.renderBlog();
-		this.renderConnection();
+
+		// The status card is always present, empty at first: it carries the
+		// installed version before anything else exists to report.
 		this.renderStatusCard();
 	}
 
@@ -632,17 +640,24 @@ export class OverviewSection {
 		const el = this.statusEl;
 		if (!el) return;
 		el.empty();
-		if (this.statusRows.length === 0) return;
 
 		const card = el.createDiv({ cls: "vpb-status-card" });
 		const head = card.createDiv({ cls: "vpb-card-header" });
 		const title = head.createDiv({ cls: "vpb-status-title" });
 		title.createEl("strong", { text: "状态" });
+		title.createEl("span", {
+			// The build stamp stays visible: during development it is the only
+			// way to tell a fresh build from a cached one at the same version.
+			text: `v${this.deps.controller.version} · ${__VPB_BUILD__}`,
+			cls: "vpb-status-version",
+		});
 
 		const actions = head.createDiv({ cls: "vpb-card-actions" });
 		this.iconButton(actions, "更多操作", "more-horizontal", (event) => {
 			this.openStatusMenu(event);
 		});
+
+		if (this.statusRows.length === 0) return;
 
 		const list = card.createDiv({ cls: "vpb-status-list" });
 		for (const row of this.statusRows) {
@@ -681,8 +696,16 @@ export class OverviewSection {
 			item.setTitle("配置博客仓库名称").setIcon("pencil").onClick(() => this.deps.openRepoName("blog"));
 		});
 
-		if (this.state?.connection) {
+		// Once the shell carries a workflow its card collapses into the status
+		// card, so this is the only place left to re-pin it to a newer theme.
+		if (this.state?.blog?.hasWorkflow) {
 			menu.addSeparator();
+			menu.addItem((item) => {
+				item.setTitle("更新博客主题").setIcon("palette").onClick(() => this.runBlog("configure"));
+			});
+		}
+
+		if (this.state?.connection) {
 			menu.addItem((item) => {
 				item.setTitle("重新写入连接变量").setIcon("link").onClick(() => this.runConnection());
 			});
@@ -1065,38 +1088,6 @@ export class OverviewSection {
 			menu.addItem((item) => {
 				item.setTitle("打开博客仓库").setIcon("globe").onClick(() => {
 					window.open(`https://github.com/${login}/${name}`, "_blank");
-				});
-			});
-		}
-		menu.showAtMouseEvent(event);
-	}
-
-	openMoreMenu(event: MouseEvent): void {
-		const menu = new Menu();
-		menu.addItem((item) => {
-			item.setTitle("重新连接 GitHub").setIcon("plug").onClick(() => this.deps.openConnect());
-		});
-		menu.addItem((item) => {
-			item.setTitle("修改云端仓库名").setIcon("lock").onClick(() => this.deps.openRepoName("cloud"));
-		});
-		menu.addItem((item) => {
-			item.setTitle("修改博客仓库名").setIcon("globe").onClick(() => this.deps.openRepoName("blog"));
-		});
-		menu.addSeparator();
-
-		const login = this.state?.login;
-		const settings = this.deps.getSettings();
-		if (login && settings.cloudRepo.trim()) {
-			menu.addItem((item) => {
-				item.setTitle("打开云端仓库").setIcon("lock").onClick(() => {
-					window.open(`https://github.com/${login}/${settings.cloudRepo.trim()}`, "_blank");
-				});
-			});
-		}
-		if (login && settings.blogRepo.trim()) {
-			menu.addItem((item) => {
-				item.setTitle("打开博客仓库").setIcon("globe").onClick(() => {
-					window.open(`https://github.com/${login}/${settings.blogRepo.trim()}`, "_blank");
 				});
 			});
 		}
