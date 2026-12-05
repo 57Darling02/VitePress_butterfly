@@ -154,6 +154,14 @@ export class ConsoleController {
 	 * Wires the two repositories together: mutual secrets, Pages, Actions
 	 * permissions and the first build. Requires both to exist.
 	 */
+	/**
+	 * Rewrites the variables that make the two repositories refer to each
+	 * other, enables Actions and Pages, then triggers a build.
+	 *
+	 * Deliberately narrow: rewriting a connection is a routine repair after
+	 * renaming a repository or changing the PAT, and must not silently move the
+	 * site to a newer theme. That is what `updateAll` is for.
+	 */
 	async connectRepositories(): Promise<ConnectionResult> {
 		const state = await this.requireConnected();
 		const result = await this.connection.link(state);
@@ -170,16 +178,38 @@ export class ConsoleController {
 		return result;
 	}
 
-	/** Replaces the plugin runtime with the newest release. */
-	async updatePlugin(): Promise<PluginUpdateResult> {
+	/**
+	 * Moves the plugin runtime and the blog shell to the newest release.
+	 *
+	 * They ship from the same tag, so upgrading one without the other leaves a
+	 * half-updated install: the shell would keep building with an older theme
+	 * than the plugin was written against. The runtime is replaced first —
+	 * if that fails, the shell is left untouched.
+	 */
+	async updateAll(): Promise<{
+		plugin: PluginUpdateResult;
+		theme: { updated: boolean; ref: string } | null;
+	}> {
 		const pat = this.deps.getSettings().pat.trim();
 		if (!pat) throw new Error("请先连接 GitHub。");
-		return updatePluginRuntime(
+		const client = this.createClient(pat);
+
+		const plugin = await updatePluginRuntime(
 			this.deps.app,
-			this.createClient(pat),
+			client,
 			this.deps.pluginId,
 			this.deps.pluginVersion,
 		);
+
+		// Nothing to align when no blog shell exists yet.
+		const state = await this.probe.probe();
+		if (!state.blog?.hasWorkflow) {
+			return { plugin, theme: null };
+		}
+
+		const before = state.blog.themeRef;
+		const shell = await this.blog.ensure(state, { updateTheme: true });
+		return { plugin, theme: { updated: before !== shell.themeRef, ref: shell.themeRef } };
 	}
 
 	async triggerDeploy(message: string): Promise<void> {

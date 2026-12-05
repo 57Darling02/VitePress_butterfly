@@ -682,7 +682,7 @@ export class OverviewSection {
 			});
 		}
 		menu.addItem((item) => {
-			item.setTitle("重新应用本地配置").setIcon("refresh-cw").onClick(() => this.runLocal(true));
+			item.setTitle("初始化 Obsidian 配置").setIcon("refresh-cw").onClick(() => this.runLocal(true));
 		});
 		menu.addSeparator();
 
@@ -701,18 +701,9 @@ export class OverviewSection {
 			item.setTitle("打开 Git 面板").setIcon("git-branch").onClick(() => this.openGitPane());
 		});
 
-		// Once the shell carries a workflow its card collapses into the status
-		// card, so this is the only place left to re-pin it to a newer theme.
-		if (this.state?.blog?.hasWorkflow) {
-			menu.addSeparator();
-			menu.addItem((item) => {
-				item.setTitle("更新博客主题").setIcon("palette").onClick(() => this.runBlog("configure"));
-			});
-		}
-
 		if (this.state?.connection) {
 			menu.addItem((item) => {
-				item.setTitle("重新写入连接变量").setIcon("link").onClick(() => this.runConnection());
+				item.setTitle("重写连接变量").setIcon("link").onClick(() => this.runConnection());
 			});
 		}
 
@@ -736,7 +727,7 @@ export class OverviewSection {
 
 		menu.addSeparator();
 		menu.addItem((item) => {
-			item.setTitle("更新插件").setIcon("download").onClick(() => this.runPluginUpdate());
+			item.setTitle("更新插件与主题").setIcon("download").onClick(() => this.runPluginUpdate());
 		});
 		menu.showAtMouseEvent(event);
 	}
@@ -759,20 +750,26 @@ export class OverviewSection {
 	}
 
 	/**
-	 * Updates only the plugin runtime. The theme version is a separate action:
-	 * it rewrites the blog shell's pinned ref and never touches this plugin.
+	 * Moves the plugin and the blog shell to the newest release together: they
+	 * ship from one tag, so upgrading only one leaves a mismatched install.
 	 */
 	private runPluginUpdate(): void {
 		void (async () => {
 			const notice = new Notice("正在检查更新…", 0);
 			try {
-				const result = await this.deps.controller.updatePlugin();
+				const { plugin, theme } = await this.deps.controller.updateAll();
 				notice.hide();
+
+				const parts: string[] = [];
+				if (plugin.updated) {
+					parts.push(`插件已更新到 ${plugin.latestVersion}，重启 Obsidian 后生效`);
+				}
+				if (theme?.updated) {
+					parts.push(`博客主题已对齐到 ${theme.ref.slice(0, 7)}`);
+				}
 				new Notice(
-					result.updated
-						? `已更新到 ${result.latestVersion}，重启 Obsidian 后生效`
-						: `已是最新版本 ${result.currentVersion}`,
-					result.updated ? 10_000 : 4_000,
+					parts.length > 0 ? parts.join("\n") : `已是最新版本 ${plugin.currentVersion}`,
+					parts.length > 0 ? 10_000 : 4_000,
 				);
 			} catch (error) {
 				notice.hide();

@@ -35,17 +35,18 @@ export class ConnectRepositoriesModal extends Modal {
 
 		this.contentEl.createEl("h3", { text: "建立仓库连接" });
 		this.contentEl.createEl("p", {
-			text: "两个仓库都已就位。这一步写入互相指向的变量，并让站点自动部署。",
+			text: "两个仓库都已就位。这一步把博客壳对齐到当前主题，并写入互相指向的变量。",
 			cls: "vpb-confirm-summary",
 		});
 
 		const list = this.contentEl.createEl("ul", { cls: "vpb-confirm-points" });
 		for (const point of [
+			"博客壳的部署工作流重写为当前主题版本",
 			"云端仓库写入 BLOG_REPO 与 PAT（推送后通知博客）",
 			"博客仓库写入 WIKI_URL 与 PAT（构建时拉取文章）",
 			"启用两个仓库的 Actions 执行权限",
 			"把博客的 Pages 来源设为 GitHub Actions",
-			"触发首次构建",
+			"触发一次构建",
 		]) {
 			list.createEl("li", { text: point });
 		}
